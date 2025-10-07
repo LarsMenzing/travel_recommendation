@@ -8,26 +8,26 @@
     <!-- Title of the page, visible in the browser tab -->
     <title>Explore dream Destination</title>
     
-    <!-- Link to the external stylesheet -->
-    <link rel="stylesheet" href="styles.css">
-    
     <!-- Font Awesome for Social Media Icons -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+    
+    <!-- Link to the external stylesheet -->
+    <link rel="stylesheet" href="styles.css">
     
 </head>
 <body>
 
-       <nav class="main-nav">
-           <h1>Travel Bloom</h1>
-           <ul>
-               <li><a href="./index.html" id="home">Home </a></li>
-               <li><a href="./about_us.html" id="about">About Us </a></li>
-               <li><a href="./health_contact.html" id="contact">Contact Us </a></li>
-               <li><input type="text" id="conditionInput" placeholder="Enter a destination or keyword"></li>
-               <li><button id='btnSearch'>Search</button></li>
-               <li><button id='btnReset'>Reset</button></li>
-           </ul>
-       </nav>
+    <nav class="main-nav">
+        <h1>Travel Bloom</h1>
+        <ul>
+            <li><a href="./index.html" id="home">Home </a></li>
+            <li><a href="./about_us.html" id="about">About Us </a></li>
+            <li><a href="./health_contact.html" id="contact">Contact Us </a></li>
+            <li><input type="text" id="conditionInput" placeholder="Enter a destination or keyword"></li>
+            <li><button id='btnSearch'>Search</button></li>
+            <li><button id='btnReset'>Reset</button></li>
+        </ul>
+    </nav>
     
     <!-- SOCIAL MEDIA BAR -->
     <div class="social-bar">
@@ -46,7 +46,165 @@
             <p>Explore breathtaking views, iconic skylines, and discover your next great adventure with Travel Bloom. Your journey starts here.</p>
             <button class="hero-button">Book Now</button>
         </div>
+    
+
+        <!-- Container for Search Results -->
+        <div id="recommendations-container" class="recommendations-wrapper">
+            <!-- Search results will be injected here -->
+        </div>
     </div>
+    <script>
+        // Use a standard name for the fetch target, based on the uploaded file
+        // Added './' to ensure it's treated as a relative path in the browser context
+        const API_FILE = './travel_recommendation_api.json';
+        
+        // Get references to DOM elements
+        const inputElement = document.getElementById('conditionInput');
+        const searchButton = document.getElementById('btnSearch');
+        const resetButton = document.getElementById('btnReset');
+        const resultsContainer = document.getElementById('recommendations-container');
+
+        /**
+         * Fetches data from the JSON file.
+         */
+        async function fetchData() {
+            try {
+                // Log the file path being used for debugging
+                console.log("Attempting to fetch data from:", API_FILE);
+                
+                const response = await fetch(API_FILE);
+                
+                if (!response.ok) {
+                    throw new Error(`HTTP error! status: ${response.status}`);
+                }
+                const data = await response.json();
+                return data;
+            } catch (error) {
+                // Log the detailed error message
+                console.error("Could not fetch travel recommendations:", error);
+                
+                // Provide user-facing feedback
+                resultsContainer.innerHTML = '<p class="error-message">Sorry, we could not load the recommendations right now. Check the console for details.</p>';
+                return null;
+            }
+        }
+
+        /**
+         * Renders the search results in the dedicated container.
+         * @param {Array<Object>} recommendations - The array of travel objects to display.
+         */
+        function renderRecommendations(recommendations) {
+            resultsContainer.innerHTML = ''; // Clear previous results
+
+            if (!recommendations || recommendations.length === 0) {
+                resultsContainer.innerHTML = '<p class="no-results-message">No results found. Try searching for "countries", "temples", or "beaches"!</p>';
+                return;
+            }
+
+            // Create cards for each recommendation
+            recommendations.forEach(item => {
+                const card = document.createElement('div');
+                card.className = 'recommendation-card';
+
+                // Placeholder image URL since the JSON provides placeholders like 'enter_your_image_for_sydney.jpg'
+                const imageUrl = item.imageUrl && !item.imageUrl.startsWith('enter_your_image') 
+                    ? item.imageUrl 
+                    : `https://placehold.co/400x250/000000/FFFFFF?text=${item.name.split(',')[0]}`;
+
+                card.innerHTML = `
+                    <img src="${imageUrl}" alt="${item.name}" class="card-image">
+                    <div class="card-content">
+                        <h3>${item.name}</h3>
+                        <p>${item.description}</p>
+                        <button class="card-button">Visit</button>
+                    </div>
+                `;
+                resultsContainer.appendChild(card);
+            });
+        }
+
+        /**
+         * Main search handler function.
+         */
+        async function handleSearch() {
+            const query = inputElement.value.trim().toLowerCase();
+            const data = await fetchData();
+
+            if (!data) return;
+
+            // Search Logic
+            let results = [];
+            
+            if (query === 'countries' || query === 'country') {
+                // Extract all cities from all countries
+                data.countries.forEach(country => {
+                    results.push(...country.cities);
+                });
+            } else if (query === 'temples' || query === 'temple') {
+                results = data.temples;
+            } else if (query === 'beaches' || query === 'beach') {
+                results = data.beaches;
+            } else {
+                // If the search is more specific (e.g., 'Sydney', 'Japan'), try to find matches
+                
+                // 1. Search countries by name
+                data.countries.forEach(country => {
+                    if (country.name.toLowerCase().includes(query)) {
+                        results.push(...country.cities); // Return all cities in the matching country
+                    }
+                    // 2. Search cities by name
+                    country.cities.forEach(city => {
+                         if (city.name.toLowerCase().includes(query)) {
+                            results.push(city);
+                        }
+                    });
+                });
+                
+                // 3. Search temples by name
+                data.temples.forEach(temple => {
+                    if (temple.name.toLowerCase().includes(query)) {
+                        results.push(temple);
+                    }
+                });
+                
+                // 4. Search beaches by name
+                data.beaches.forEach(beach => {
+                    if (beach.name.toLowerCase().includes(query)) {
+                        results.push(beach);
+                    }
+                });
+            }
+            
+            // Remove duplicates (important if a country search and city search yield the same city)
+            const uniqueResults = Array.from(new Set(results.map(a => a.name)))
+                                    .map(name => {
+                                        return results.find(a => a.name === name)
+                                    });
+
+            renderRecommendations(uniqueResults);
+        }
+
+        /**
+         * Reset handler function.
+         */
+        function handleReset() {
+            inputElement.value = '';
+            resultsContainer.innerHTML = '';
+            resultsContainer.classList.remove('active');
+        }
+
+        // Attach event listeners after the DOM is fully loaded
+        document.addEventListener('DOMContentLoaded', () => {
+            searchButton.addEventListener('click', handleSearch);
+            resetButton.addEventListener('click', handleReset);
+            
+            // Allow search on pressing Enter in the input field
+            inputElement.addEventListener('keypress', (e) => {
+                if (e.key === 'Enter') {
+                    handleSearch();
+                }
+            });
+        });
+    </script>
 </body>
 </html>
-
